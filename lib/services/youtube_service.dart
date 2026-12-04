@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/youtube_video.dart';
@@ -82,13 +83,13 @@ class YouTubeService {
   // An app-restricted API key only accepts REST calls that identify the app,
   // and plain HTTP requests don't do that on their own.
   static Map<String, String> get _appHeaders {
-    if (Platform.isAndroid) {
+    if (!kIsWeb && Platform.isAndroid) {
       return {
         'X-Android-Package': _androidPackage,
         if (_androidCert.isNotEmpty) 'X-Android-Cert': _androidCert.replaceAll(':', '').toUpperCase(),
       };
     }
-    if (Platform.isIOS) return {'X-Ios-Bundle-Identifier': _iosBundleId};
+    if (!kIsWeb && Platform.isIOS) return {'X-Ios-Bundle-Identifier': _iosBundleId};
     return {};
   }
 

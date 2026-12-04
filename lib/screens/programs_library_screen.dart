@@ -1,7 +1,9 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../app_theme.dart';
 import '../models/youtube_video.dart';
+import '../services/user_library.dart';
 import '../services/youtube_service.dart';
 import '../widgets/library_widgets.dart';
 
@@ -42,18 +44,40 @@ class _ProgramsLibraryScreenState extends State<ProgramsLibraryScreen> {
   final _rng = Random();
 
   final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
 
   @override
   void initState() {
     super.initState();
+    _searchFocus.addListener(_onFocusChange);
     _loadCatalog();
   }
 
   @override
   void dispose() {
     YouTubeService.removeChannelListener(_onCatalogProgress);
+    _searchFocus.removeListener(_onFocusChange);
+    _searchFocus.dispose();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _onFocusChange() {
+    if (mounted) setState(() {});
+  }
+
+  /// Remembers the current search (keyboard "search" key, or a result opened).
+  void _rememberSearch() {
+    final q = _searchCtrl.text.trim();
+    if (q.isNotEmpty) UserLibrary.instance.addSearch(q);
+  }
+
+  void _useRecentSearch(String q) {
+    _searchCtrl.text = q;
+    _searchCtrl.selection = TextSelection.collapsed(offset: q.length);
+    _setQuery(q);
+    _searchFocus.unfocus();
+    UserLibrary.instance.addSearch(q); // move it to the top
   }
 
   void _onCatalogProgress(List<YouTubeVideo> partial) {
@@ -142,10 +166,31 @@ class _ProgramsLibraryScreenState extends State<ProgramsLibraryScreen> {
           query: _query,
           onQueryChanged: _setQuery,
           onOpenMenu: widget.onOpenMenu,
+          focusNode: _searchFocus,
+          onSubmitted: (_) => _rememberSearch(),
         ),
+        _buildRecentSearches(),
         _buildFilters(isDark),
         Expanded(child: _buildBody()),
       ],
+    );
+  }
+
+  Widget _buildRecentSearches() {
+    final searches = context.select<UserLibrary, List<String>>((l) => l.recentSearches);
+    if (!_searchFocus.hasFocus || _query.isNotEmpty || searches.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final lib = UserLibrary.instance;
+    // Part of the search field's tap region: tapping a chip must not first
+    // unfocus the field (which would hide the chips before the tap lands).
+    return TextFieldTapRegion(
+      child: RecentSearchesBar(
+        searches: searches,
+        onSelected: _useRecentSearch,
+        onRemove: lib.removeSearch,
+        onClearAll: lib.clearSearches,
+      ),
     );
   }
 
@@ -202,6 +247,7 @@ class _ProgramsLibraryScreenState extends State<ProgramsLibraryScreen> {
       hasMore: _visibleCount < filtered.length,
       onLoadMore: () => setState(() => _visibleCount += _pageSize),
       loadingMore: !_catalogFullyLoaded,
+      onVideoOpened: _rememberSearch,
     );
   }
 }

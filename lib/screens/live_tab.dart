@@ -1,5 +1,6 @@
 ﻿import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -50,7 +51,7 @@ class _LiveTabState extends State<LiveTab> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (Platform.isAndroid) {
+    if (!kIsWeb && Platform.isAndroid) {
       _pipSub = pipEvents.listen(_onPipEvent);
     }
     // didChangeDependencies handles auto-start
@@ -135,7 +136,7 @@ class _LiveTabState extends State<LiveTab> with WidgetsBindingObserver {
 
   Future<void> _setVideoPlaying(bool playing) async {
     try {
-      if (Platform.isAndroid) {
+      if (!kIsWeb && Platform.isAndroid) {
         await _pipChannel.invokeMethod('setVideoPlaying', playing);
       }
     } catch (_) {}

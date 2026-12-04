@@ -5,8 +5,11 @@ import '../app_theme.dart';
 import '../pip_state.dart';
 import '../widgets/main_drawer.dart';
 import 'home_screen.dart';
+import 'my_library_screen.dart';
+import 'prayer_times_screen.dart';
 import 'program_series_screen.dart';
 import 'programs_library_screen.dart';
+import 'settings_screen.dart';
 
 class MainScaffold extends StatefulWidget {
   const MainScaffold({super.key});
@@ -16,7 +19,8 @@ class MainScaffold extends StatefulWidget {
 }
 
 class _MainScaffoldState extends State<MainScaffold> {
-  // Tabs = the web's menu: الرئيسية / مكتبة البرامج / سلاسل البرامج.
+  // Tabs = the web's menu: الرئيسية / مكتبة البرامج / سلاسل البرامج, plus
+  // المفضلة (favorites, watch later, history — saved on the device).
   // (Live plays on the home page, so there's no separate live tab.)
   int _currentIndex = 0;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -27,6 +31,14 @@ class _MainScaffoldState extends State<MainScaffold> {
   final List<GlobalKey<NavigatorState>> _navKeys = List.generate(
     appMenuItems.length, (_) => GlobalKey<NavigatorState>(),
   );
+
+  /// Opens a page (prayer times, settings) inside the current tab, so the
+  /// bottom bar stays visible.
+  void _openPage(Widget page) {
+    _navKeys[_currentIndex].currentState?.push(
+          MaterialPageRoute(builder: (_) => page),
+        );
+  }
 
   void _setIndex(int index) {
     if (_currentIndex == index) {
@@ -70,7 +82,12 @@ class _MainScaffoldState extends State<MainScaffold> {
         key: _scaffoldKey,
         // Opened with the ☰ toggle (an edge swipe would fight the players).
         drawerEnableOpenDragGesture: false,
-        drawer: MainDrawer(currentIndex: _currentIndex, onNavigate: _setIndex),
+        drawer: MainDrawer(
+          currentIndex: _currentIndex,
+          onNavigate: _setIndex,
+          onOpenPrayerTimes: () => _openPage(const PrayerTimesScreen()),
+          onOpenSettings: () => _openPage(const SettingsScreen()),
+        ),
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         extendBodyBehindAppBar: true,
         extendBody: true,
@@ -93,6 +110,13 @@ class _MainScaffoldState extends State<MainScaffold> {
                 _NestedNav(
                   navKey: _navKeys[2],
                   child: ProgramSeriesScreen(onOpenMenu: _openMenu),
+                ),
+                _NestedNav(
+                  navKey: _navKeys[3],
+                  child: MyLibraryScreen(
+                    onOpenMenu: _openMenu,
+                    onBrowse: () => _setIndex(1),
+                  ),
                 ),
               ],
             ),

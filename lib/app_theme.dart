@@ -167,12 +167,23 @@ class AppTheme {
 
 // â”€â”€â”€ Theme provider â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+/// Light / dark / follow-the-phone. Saved on the device.
 class ThemeProvider extends ChangeNotifier {
-  static const _key = 'theme_mode';
-  bool _isDark = true;
+  // New key: the old 'theme_mode' key stored a bool (dark on/off).
+  static const _key = 'app_theme_mode';
+  static const _legacyKey = 'theme_mode';
+  ThemeMode _mode = ThemeMode.dark;
 
-  bool get isDark => _isDark;
-  ThemeMode get themeMode => _isDark ? ThemeMode.dark : ThemeMode.light;
+  ThemeMode get themeMode => _mode;
+
+  /// What the user currently sees (resolves "system" with the phone setting).
+  bool get isDark {
+    if (_mode == ThemeMode.system) {
+      return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+          Brightness.dark;
+    }
+    return _mode == ThemeMode.dark;
+  }
 
   ThemeProvider() {
     _load();
@@ -180,14 +191,27 @@ class ThemeProvider extends ChangeNotifier {
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    _isDark = prefs.getBool(_key) ?? true;
+    final saved = prefs.getString(_key);
+    if (saved != null) {
+      _mode = ThemeMode.values.firstWhere(
+        (m) => m.name == saved,
+        orElse: () => ThemeMode.dark,
+      );
+    } else {
+      final legacy = prefs.get(_legacyKey);
+      _mode = (legacy is bool && !legacy) ? ThemeMode.light : ThemeMode.dark;
+    }
     notifyListeners();
   }
 
-  Future<void> toggle() async {
-    _isDark = !_isDark;
+  Future<void> setMode(ThemeMode mode) async {
+    if (mode == _mode) return;
+    _mode = mode;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_key, _isDark);
+    await prefs.setString(_key, mode.name);
   }
+
+  /// The sun/moon button: switches to the opposite of what is shown now.
+  Future<void> toggle() => setMode(isDark ? ThemeMode.light : ThemeMode.dark);
 }

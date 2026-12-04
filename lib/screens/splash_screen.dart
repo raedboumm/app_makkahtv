@@ -63,9 +63,9 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) => const MainScaffold(),
+        pageBuilder: (_, _, _) => const MainScaffold(),
         transitionDuration: const Duration(milliseconds: 600),
-        transitionsBuilder: (_, anim, ___, child) =>
+        transitionsBuilder: (_, anim, _, child) =>
             FadeTransition(opacity: anim, child: child),
       ),
     );
@@ -93,7 +93,7 @@ class _SplashScreenState extends State<SplashScreen>
             // Logo fades from 20% → 100% opacity, with shine flash on top
             AnimatedBuilder(
               animation: Listenable.merge([_logoOpacity, _shinePos]),
-              builder: (_, __) {
+              builder: (_, _) {
                 final pos = _shinePos.value; // -0.4 → 1.4
                 final isSweeping = _shineCtrl.isAnimating || _shineCtrl.value > 0;
                 return Opacity(
@@ -147,7 +147,7 @@ class _SplashScreenState extends State<SplashScreen>
             // Loading bar
             AnimatedBuilder(
               animation: _loadProgress,
-              builder: (_, __) => SizedBox(
+              builder: (_, _) => SizedBox(
                 width: size.width * 0.55,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(4),
@@ -179,63 +179,4 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
   }
-}
-
-class _ShineOverlay extends StatelessWidget {
-  final double progress; // -0.4 → 1.4
-  final double size;
-
-  const _ShineOverlay({required this.progress, required this.size});
-
-  @override
-  Widget build(BuildContext context) {
-    // Shine band center mapped to actual pixel position
-    final center = progress;
-    return CustomPaint(
-      painter: _ShinePainter(center: center),
-      size: Size(size, size),
-    );
-  }
-}
-
-class _ShinePainter extends CustomPainter {
-  final double center; // 0.0 = left edge, 1.0 = right edge
-
-  const _ShinePainter({required this.center});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cx = center * size.width;
-    final bandHalfWidth = size.width * 0.28;
-
-    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
-    final gradient = LinearGradient(
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-      colors: const [
-        Colors.transparent,
-        Colors.transparent,
-        Color(0x55FFFFFF),
-        Color(0xAAFFFFFF),
-        Color(0x55FFFFFF),
-        Colors.transparent,
-        Colors.transparent,
-      ],
-      stops: [
-        0.0,
-        ((cx - bandHalfWidth) / size.width).clamp(0.0, 1.0),
-        ((cx - bandHalfWidth * 0.5) / size.width).clamp(0.0, 1.0),
-        (cx / size.width).clamp(0.0, 1.0),
-        ((cx + bandHalfWidth * 0.5) / size.width).clamp(0.0, 1.0),
-        ((cx + bandHalfWidth) / size.width).clamp(0.0, 1.0),
-        1.0,
-      ],
-    );
-
-    final paint = Paint()..shader = gradient.createShader(rect);
-    canvas.drawRect(rect, paint);
-  }
-
-  @override
-  bool shouldRepaint(_ShinePainter old) => old.center != center;
 }

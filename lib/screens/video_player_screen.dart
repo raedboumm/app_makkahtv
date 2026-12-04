@@ -1,10 +1,13 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 import '../app_theme.dart';
 import '../models/youtube_video.dart';
+import '../services/user_library.dart';
 import '../services/youtube_service.dart';
 import '../widgets/app_youtube_player.dart';
+import '../widgets/video_actions.dart';
 
 /// Plays a video with the rest of its playlist (or list) right underneath:
 /// tap any episode to switch in place, and the next one starts by itself
@@ -28,7 +31,8 @@ class VideoPlayerScreen extends StatefulWidget {
 }
 
 class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
-  static const double _itemExtent = 86;
+  // Episode row height — grows with the text size setting (set in build).
+  double _itemExtent = 86;
 
   late int _index;
   late YoutubePlayerController _ctrl;
@@ -42,8 +46,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   void initState() {
     super.initState();
     _index = widget.initialIndex.clamp(0, _videos.length - 1);
+    final resume = UserLibrary.instance.resumePositionFor(_current.id);
     _ctrl = _newController(_current.id);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCurrent(animate: false));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToCurrent(animate: false);
+      if (resume > 0 && mounted) {
+        showAppToast(context, 'نكمل من حيث توقفت (${YouTubeService.formatDuration(resume)})',
+            icon: Icons.play_circle_outline_rounded);
+      }
+    });
   }
 
   @override
@@ -55,8 +66,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   YoutubePlayerController _newController(String id) => YoutubePlayerController(
         initialVideoId: id,
-        flags: const YoutubePlayerFlags(autoPlay: true, enableCaption: false),
+        flags: YoutubePlayerFlags(
+          autoPlay: true,
+          enableCaption: false,
+          // Continue watching: start where the viewer stopped last time.
+          startAt: UserLibrary.instance.resumePositionFor(id),
+        ),
       );
+
+  YouTubeVideo? _videoFor(String id) {
+    for (final v in _videos) {
+      if (v.id == id) return v;
+    }
+    return null;
+  }
 
   void _playAt(int i) {
     if (i < 0 || i >= _videos.length) return;
@@ -68,7 +91,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     final id = _videos[i].id;
     if (_ctrl.value.isReady) {
       // Same player, new video: instant and keeps fullscreen if active.
-      _ctrl.load(id);
+      _ctrl.load(id, startAt: UserLibrary.instance.resumePositionFor(id));
     } else {
       final old = _ctrl;
       setState(() => _ctrl = _newController(id));
@@ -101,6 +124,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     final subColor = isDark ? Colors.white54 : AppColors.lightTextSub;
     final v = _current;
     final hasList = _videos.length > 1;
+    _itemExtent = 86 + 30 * (MediaQuery.textScalerOf(context).scale(1) - 1);
 
     return Scaffold(
       backgroundColor: bg,
@@ -143,6 +167,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     key: ObjectKey(_ctrl),
                     controller: _ctrl,
                     onEnded: _onEnded,
+                    videoFor: _videoFor,
                   ),
                 ),
               ],
@@ -186,6 +211,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               fontWeight: FontWeight.bold)),
                   ],
                 ),
+                const SizedBox(height: 8),
+                _ActionsRow(video: v),
                 if (hasList) ...[
                   const SizedBox(height: 4),
                   Row(
@@ -243,6 +270,91 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
 String _formatDate(DateTime d) =>
     '${d.year}/${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}';
+
+/// ❤️ المفضلة · 🕒 لاحقاً · مشاركة — under the current video.
+class _ActionsRow extends StatelessWidget {
+  final YouTubeVideo video;
+  const _ActionsRow({required this.video});
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<UserLibrary>();
+    final fav = lib.isFavorite(video.id);
+    final later = lib.isInWatchLater(video.id);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _ActionChip(
+            icon: fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            label: fav ? 'في المفضلة' : 'المفضلة',
+            active: fav,
+            onTap: () => toggleFavoriteWithToast(context, video),
+          ),
+          const SizedBox(width: 8),
+          _ActionChip(
+            icon: later ? Icons.watch_later_rounded : Icons.watch_later_outlined,
+            label: later ? 'محفوظ لاحقاً' : 'شاهد لاحقاً',
+            active: later,
+            onTap: () => toggleWatchLaterWithToast(context, video),
+          ),
+          const SizedBox(width: 8),
+          _ActionChip(
+            icon: Icons.ios_share_rounded,
+            label: 'مشاركة',
+            onTap: () => showShareCard(context, video),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+  const _ActionChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: active
+          ? AppColors.gold.withValues(alpha: 0.18)
+          : (isDark ? AppColors.darkSurface2 : AppColors.lightSurface2),
+      shape: StadiumBorder(
+        side: BorderSide(color: AppColors.gold.withValues(alpha: active ? 0.9 : 0.35)),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: AppColors.gold),
+              const SizedBox(width: 6),
+              Text(label,
+                  style: TextStyle(
+                    color: isDark ? Colors.white : AppColors.lightText,
+                    fontSize: 12,
+                    fontWeight: active ? FontWeight.bold : FontWeight.w500,
+                  )),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _NavButton extends StatelessWidget {
   final IconData icon;

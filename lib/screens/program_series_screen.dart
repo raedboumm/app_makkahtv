@@ -94,7 +94,7 @@ class _ProgramSeriesScreenState extends State<ProgramSeriesScreen> {
     if (filtered.isEmpty) return const LibraryMessage('لا توجد نتائج مطابقة لبحثك.');
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 90),
-      gridDelegate: libraryGridDelegate,
+      gridDelegate: libraryGridDelegate(context),
       itemCount: filtered.length,
       itemBuilder: (_, i) =>
           PlaylistCard(playlist: filtered[i], onTap: () => _open(filtered[i])),

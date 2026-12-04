@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:provider/provider.dart';
 import '../app_theme.dart';
 import '../models/youtube_video.dart';
 import '../screens/video_player_screen.dart';
+import '../services/user_library.dart';
 import '../services/youtube_service.dart';
+import 'video_actions.dart';
 
 /// Opens [v] in the player screen. When [queue] is given (a playlist or the
 /// list the video was picked from), the rest of it is shown under the video
@@ -32,7 +35,19 @@ String _formatDate(DateTime d) =>
 class VideoCard extends StatelessWidget {
   final YouTubeVideo video;
   final VoidCallback? onTap;
-  const VideoCard({super.key, required this.video, this.onTap});
+
+  /// Shows ❤️ and ⋮ over the thumbnail (favorite / watch later / share).
+  final bool showActions;
+
+  /// Adds "remove from history" to the ⋮ menu (used in السجل).
+  final bool inHistory;
+  const VideoCard({
+    super.key,
+    required this.video,
+    this.onTap,
+    this.showActions = true,
+    this.inHistory = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -40,8 +55,16 @@ class VideoCard extends StatelessWidget {
     final textColor = isDark ? Colors.white : AppColors.lightText;
     final subColor = isDark ? Colors.white54 : AppColors.lightTextSub;
 
+    final progress = context.select<UserLibrary, double>((l) {
+      final h = l.historyFor(video.id);
+      return (h != null && h.isUnfinished) ? h.progress : 0;
+    });
+
     return GestureDetector(
       onTap: onTap ?? () => openYouTubeVideo(context, video),
+      onLongPress: showActions
+          ? () => showVideoActions(context, video, showRemoveFromHistory: inHistory)
+          : null,
       child: Container(
         decoration: BoxDecoration(
           color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
@@ -66,9 +89,30 @@ class VideoCard extends StatelessWidget {
                       : _placeholder(),
                   if (video.duration > 0)
                     Positioned(
-                      bottom: 6,
+                      bottom: progress > 0 ? 9 : 6,
                       left: 6,
                       child: _Badge(text: YouTubeService.formatDuration(video.duration)),
+                    ),
+                  if (showActions) ...[
+                    PositionedDirectional(
+                      top: 2,
+                      start: 2,
+                      child: FavoriteHeartButton(video: video, size: 28),
+                    ),
+                    PositionedDirectional(
+                      top: 2,
+                      end: 2,
+                      child: MoreActionsButton(
+                          video: video, size: 28, showRemoveFromHistory: inHistory),
+                    ),
+                  ],
+                  // Watched part of the episode (أكمل المشاهدة).
+                  if (progress > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: WatchProgressBar(progress: progress),
                     ),
                 ],
               ),
@@ -169,6 +213,26 @@ class PlaylistCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Thin gold bar showing how much of an episode was watched.
+class WatchProgressBar extends StatelessWidget {
+  final double progress;
+  final double height;
+  const WatchProgressBar({super.key, required this.progress, this.height = 3});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      color: Colors.white.withValues(alpha: 0.25),
+      alignment: AlignmentDirectional.centerStart,
+      child: FractionallySizedBox(
+        widthFactor: progress.clamp(0.0, 1.0).toDouble(),
+        child: Container(color: AppColors.gold),
       ),
     );
   }

@@ -15,6 +15,7 @@ const appMenuItems = [
   MenuItemData(Icons.home_rounded, 'الرئيسية'),
   MenuItemData(Icons.video_library_rounded, 'مكتبة البرامج'),
   MenuItemData(Icons.layers_rounded, 'سلاسل البرامج'),
+  MenuItemData(Icons.favorite_rounded, 'المفضلة'),
 ];
 
 /// Side menu opened by the ☰ toggle (the web's mobile menu): navigation,
@@ -22,11 +23,15 @@ const appMenuItems = [
 class MainDrawer extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onNavigate;
+  final VoidCallback? onOpenPrayerTimes;
+  final VoidCallback? onOpenSettings;
 
   const MainDrawer({
     super.key,
     required this.currentIndex,
     required this.onNavigate,
+    this.onOpenPrayerTimes,
+    this.onOpenSettings,
   });
 
   static const _socials = [
@@ -70,6 +75,30 @@ class MainDrawer extends StatelessWidget {
                       onTap: () {
                         Navigator.pop(context);
                         onNavigate(i);
+                      },
+                    ),
+                  if (onOpenPrayerTimes != null)
+                    _navItem(
+                      icon: Icons.mosque_rounded,
+                      label: 'مواقيت الصلاة',
+                      isSelected: false,
+                      textColor: textColor,
+                      subColor: subColor,
+                      onTap: () {
+                        Navigator.pop(context);
+                        onOpenPrayerTimes!();
+                      },
+                    ),
+                  if (onOpenSettings != null)
+                    _navItem(
+                      icon: Icons.settings_rounded,
+                      label: 'الإعدادات',
+                      isSelected: false,
+                      textColor: textColor,
+                      subColor: subColor,
+                      onTap: () {
+                        Navigator.pop(context);
+                        onOpenSettings!();
                       },
                     ),
                   const SizedBox(height: 8),

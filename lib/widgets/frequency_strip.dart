@@ -43,7 +43,7 @@ class FrequencyStrip extends StatelessWidget {
                     child: Image.asset(
                       'assets/images/makkah-logo cicle.png',
                       height: 42,
-                      errorBuilder: (_, __, ___) => const SizedBox(width: 42),
+                      errorBuilder: (_, _, _) => const SizedBox(width: 42),
                     ),
                   ),
                   const SizedBox(width: 10),

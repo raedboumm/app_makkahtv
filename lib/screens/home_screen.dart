@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -12,9 +13,11 @@ import '../app_theme.dart';
 import '../models/youtube_video.dart';
 import '../data/static_data.dart';
 import '../pip_state.dart';
+import '../services/user_library.dart';
 import '../services/youtube_service.dart';
 import '../widgets/app_youtube_player.dart';
 import '../widgets/frequency_strip.dart';
+import '../widgets/home_extras.dart';
 import '../widgets/menu_button.dart';
 import '../widgets/video_card.dart';
 
@@ -78,6 +81,8 @@ class _HomeScreenState extends State<HomeScreen> {
           onBackToLive: _onBackToLive,
           onOpenMenu: widget.onOpenMenu,
         )),
+        // ── New: resume (native features) ──
+        const SliverToBoxAdapter(child: ContinueWatchingSection()),
         SliverToBoxAdapter(
           child: _MostViewedSection(onVideoSelected: _onVideoSelected),
         ),
@@ -90,6 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
         SliverToBoxAdapter(
           child: const _ChannelInfoSection(),
         ),
+        const SliverToBoxAdapter(child: NextPrayerCard()),
         SliverToBoxAdapter(
           child: const _SocialSection(),
         ),
@@ -166,7 +172,7 @@ class _HeroSectionState extends State<_HeroSection> with WidgetsBindingObserver 
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (Platform.isAndroid) {
+    if (!kIsWeb && Platform.isAndroid) {
       _pipSub = pipEvents.listen(_onPipEvent);
     }
     if (widget.youtubeUrl != null) {
@@ -248,13 +254,19 @@ class _HeroSectionState extends State<_HeroSection> with WidgetsBindingObserver 
         current.seekTo(Duration.zero);
         current.play();
       } else {
-        current.load(id);
+        current.load(id, startAt: UserLibrary.instance.resumePositionFor(id));
       }
       return;
     }
     _ytCtrl = YoutubePlayerController(
       initialVideoId: id,
-      flags: const YoutubePlayerFlags(autoPlay: true, mute: false, enableCaption: false),
+      flags: YoutubePlayerFlags(
+        autoPlay: true,
+        mute: false,
+        enableCaption: false,
+        // Continue watching: start where the viewer stopped last time.
+        startAt: UserLibrary.instance.resumePositionFor(id),
+      ),
     );
     // Dispose the previous controller only after its widget left the tree.
     if (current != null) {
@@ -322,7 +334,7 @@ class _HeroSectionState extends State<_HeroSection> with WidgetsBindingObserver 
 
   Future<void> _setVideoPlaying(bool playing) async {
     try {
-      if (Platform.isAndroid) {
+      if (!kIsWeb && Platform.isAndroid) {
         await _homePipChannel.invokeMethod('setVideoPlaying', playing);
       }
     } catch (_) {}
@@ -330,7 +342,7 @@ class _HeroSectionState extends State<_HeroSection> with WidgetsBindingObserver 
 
   Future<void> _setAudioService(bool on) async {
     try {
-      if (Platform.isAndroid) {
+      if (!kIsWeb && Platform.isAndroid) {
         await _homePipChannel.invokeMethod(
             on ? 'startAudioService' : 'stopAudioService');
       }
@@ -654,7 +666,7 @@ class _HeroSectionState extends State<_HeroSection> with WidgetsBindingObserver 
           // Paused indicator
           ValueListenableBuilder<VideoPlayerValue>(
             valueListenable: ctrl,
-            builder: (_, val, __) {
+            builder: (_, val, _) {
               if (val.isPlaying) return const SizedBox.shrink();
               return IgnorePointer(
                 child: Center(
@@ -926,7 +938,7 @@ class _LiveFullscreenView extends StatelessWidget {
         ),
         ValueListenableBuilder<VideoPlayerValue>(
           valueListenable: controller,
-          builder: (_, val, __) {
+          builder: (_, val, _) {
             if (val.isPlaying) return const SizedBox.shrink();
             return const IgnorePointer(
               child: Center(
@@ -1299,7 +1311,9 @@ class _LatestVideosSectionState extends State<_LatestVideosSection> {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : AppColors.lightText;
-    final cardW = MediaQuery.of(context).size.width * 0.55;
+    // Capped so cards stay a sensible size on iPad; height follows text size.
+    final cardW = (MediaQuery.of(context).size.width * 0.55).clamp(180.0, 300.0).toDouble();
+    final sliderH = cardW * 9 / 16 + 74 * MediaQuery.textScalerOf(context).scale(1) + 12;
 
     return Padding(
       // Same spacing as the other home sections (see _MostViewedSection).
@@ -1310,7 +1324,7 @@ class _LatestVideosSectionState extends State<_LatestVideosSection> {
           _SectionHeader(title: 'أحدث الفيديوهات', textColor: textColor),
           const SizedBox(height: 20),
           SizedBox(
-            height: 210,
+            height: sliderH,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1402,10 +1416,8 @@ class _ChannelInfoSection extends StatelessWidget {
 
 class _SectionHeader extends StatelessWidget {
   final String title;
-  final VoidCallback? onViewAll;
-  final String? viewAllLabel;
   final Color textColor;
-  const _SectionHeader({required this.title, this.onViewAll, this.viewAllLabel, required this.textColor});
+  const _SectionHeader({required this.title, required this.textColor});
 
   @override
   Widget build(BuildContext context) {
@@ -1426,7 +1438,7 @@ class _SectionHeader extends StatelessWidget {
                 child: Image.asset(
                   'assets/images/makkah-logo cicle.png',
                   height: 42,
-                  errorBuilder: (_, __, ___) => Container(
+                  errorBuilder: (_, _, _) => Container(
                     width: 4, height: 22,
                     decoration: BoxDecoration(
                       color: AppColors.gold,
@@ -1441,26 +1453,6 @@ class _SectionHeader extends StatelessWidget {
                       color: textColor, fontSize: 17, fontWeight: FontWeight.bold)),
             ],
           ),
-          if (onViewAll != null)
-            GestureDetector(
-              onTap: onViewAll,
-              child: Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: AppColors.gold.withOpacity(0.15),
-                  border: Border.all(color: AppColors.gold, width: 1.5),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  (viewAllLabel != null && viewAllLabel!.startsWith('عرض أقل'))
-                      ? Icons.remove
-                      : Icons.add,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
-            ),
         ],
       ),
     );

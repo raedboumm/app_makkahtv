@@ -42,12 +42,16 @@ Future<void> enterLandscapeFullscreen() async {
   ]);
 }
 
+/// Orientations used outside fullscreen video: portrait on phones, all on
+/// tablets (iPad). Set once in main().
+List<DeviceOrientation> appDefaultOrientations = const [DeviceOrientation.portraitUp];
+
 Future<void> exitLandscapeFullscreen() async {
   await SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.manual,
     overlays: SystemUiOverlay.values,
   );
-  await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+  await SystemChrome.setPreferredOrientations(appDefaultOrientations);
 }
 
 void showFullscreen(FullscreenPlayer entry) {
