@@ -1,0 +1,66 @@
+name: Store screenshots
+
+# Takes App Store screenshots of the real app on an iPhone (6.9") and an
+# iPad (13") simulator. Run it from the Actions tab; download the
+# "store-screenshots" artifact when it finishes. Nothing is uploaded to
+# the stores.
+on:
+  workflow_dispatch:
+
+jobs:
+  ios-screenshots:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - name: Write env.json
+        run: printf '{"YOUTUBE_API_KEY":"%s","YOUTUBE_ANDROID_CERT":"%s"}' '${{ secrets.YOUTUBE_API_KEY }}' '${{ secrets.YOUTUBE_ANDROID_CERT }}' > env.json
+      - name: Take screenshots on simulators
+        run: |
+          pick() {
+            xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          devices = json.load(sys.stdin)["devices"]
+          pat = re.compile(sys.argv[1])
+          for runtime in sorted(devices, reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devices[runtime]:
+                  if pat.search(d["name"]):
+                      print(d["udid"]); sys.exit(0)
+          ' "$1"
+          }
+          status=0
+          for spec in "iphone_6.9|iPhone [0-9]+ Pro Max" "ipad_13|iPad Pro 13"; do
+            folder="${spec%%|*}"; pattern="${spec#*|}"
+            udid="$(pick "$pattern")"
+            if [ -z "$udid" ]; then
+              echo "::warning::No simulator matching '$pattern'"
+              xcrun simctl list devices available
+              status=1
+              continue
+            fi
+            echo "== $folder on $udid"
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged \
+              --batteryLevel 100 --wifiBars 3 --cellularMode active --cellularBars 4 || true
+            SHOT_DIR="screenshots/$folder" flutter drive \
+              --driver=test_driver/integration_test.dart \
+              --target=integration_test/store_screenshots_test.dart \
+              --dart-define-from-file=env.json \
+              -d "$udid" || { echo "::warning::flutter drive failed on $folder"; status=1; }
+            xcrun simctl shutdown "$udid" || true
+          done
+          ls -R screenshots || true
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-screenshots
+          path: screenshots
+          if-no-files-found: warn
